@@ -1,0 +1,528 @@
+extends Node2D
+## «حارس الشاشة القديمة» — Retro Reel prototype: حلقة المعبد.
+## Builds the whole level in code: tiles, rooms, time puzzles, boss, HUD, CRT overlay.
+
+const TILE := 16
+const WORLD_TILES_X := 160
+
+var player: Player
+var boss: Boss
+var won := false
+var stickers_found := 0
+var elapsed := 0.0
+var current_respawn := Vector2(56, 320)
+
+var _tilemap: TileMapLayer
+var _torch_lights: Array[PointLight2D] = []
+var _battery_bar: ProgressBar
+var _sticker_label: Label
+var _timer_label: Label
+var _hint_label: Label
+var _boss_label: Label
+var _win_panel: PanelContainer
+var _win_text: Label
+var _crt_mat: ShaderMaterial
+var _death_sound: AudioStreamPlayer
+var _win_sound: AudioStreamPlayer
+var _t := 0.0
+
+func _ready() -> void:
+	_build_background()
+	_build_tiles()
+	_build_level()
+	_build_player()
+	_build_hud()
+	_build_crt()
+	_death_sound = _make_sound("res://assets/death.wav")
+	_win_sound = _make_sound("res://assets/win.wav")
+	TimeSys.battery_changed.connect(func(v): _battery_bar.value = v)
+
+func _make_sound(path: String) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.stream = load(path)
+	add_child(p)
+	return p
+
+# ---------------- Background & lighting ----------------
+func _build_background() -> void:
+	var mod := CanvasModulate.new()
+	mod.color = Color(0.58, 0.66, 0.70)
+	add_child(mod)
+	var pb := ParallaxBackground.new()
+	add_child(pb)
+	var far := ParallaxLayer.new()
+	far.motion_scale = Vector2(0.15, 0.3)
+	far.motion_mirroring = Vector2(640, 0)
+	var far_sprite := Sprite2D.new()
+	far_sprite.texture = load("res://assets/bg_far.png")
+	far_sprite.centered = false
+	far_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	far.add_child(far_sprite)
+	pb.add_child(far)
+	var mid := ParallaxLayer.new()
+	mid.motion_scale = Vector2(0.45, 0.6)
+	mid.motion_mirroring = Vector2(640, 0)
+	var mid_sprite := Sprite2D.new()
+	mid_sprite.texture = load("res://assets/bg_mid.png")
+	mid_sprite.centered = false
+	mid_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mid.add_child(mid_sprite)
+	pb.add_child(mid)
+
+func _add_torch(pos: Vector2) -> void:
+	var s := Sprite2D.new()
+	s.texture = load("res://assets/torch.png")
+	s.position = pos
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(s)
+	var l := PointLight2D.new()
+	l.texture = load("res://assets/light.png")
+	l.color = Color(1.0, 0.72, 0.38)
+	l.energy = 1.4
+	l.texture_scale = 2.8
+	l.position = pos + Vector2(0, -6)
+	add_child(l)
+	_torch_lights.append(l)
+
+# ---------------- Tiles ----------------
+func _build_tiles() -> void:
+	var tileset := TileSet.new()
+	tileset.tile_size = Vector2i(TILE, TILE)
+	tileset.add_physics_layer()
+	var src := TileSetAtlasSource.new()
+	src.texture = load("res://assets/tiles.png")
+	src.texture_region_size = Vector2i(TILE, TILE)
+	for i in 4:
+		src.create_tile(Vector2i(i, 0))
+	tileset.add_source(src, 0)
+	for i in 4:
+		src.get_tile_data(Vector2i(i, 0), 0).add_collision_polygon(0)
+		src.get_tile_data(Vector2i(i, 0), 0).set_collision_polygon_points(0, 0,
+			PackedVector2Array([Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)]))
+	_tilemap = TileMapLayer.new()
+	_tilemap.tile_set = tileset
+	_tilemap.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_tilemap)
+
+func _fill(x: int, y: int, w: int, h: int) -> void:
+	for ix in range(x, x + w):
+		for iy in range(y, y + h):
+			var t := 0 if iy == y else (1 if iy < y + 2 else 2)
+			_tilemap.set_cell(Vector2i(ix, iy), 0, Vector2i(t, 0))
+
+func _spikes(x: int, y: int, w: int) -> void:
+	for ix in range(x, x + w):
+		var s := Sprite2D.new()
+		s.texture = load("res://assets/spikes.png")
+		s.position = Vector2(ix * TILE + 8, y * TILE + 8)
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		add_child(s)
+	var area := Area2D.new()
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var cs := CollisionShape2D.new()
+	var r := RectangleShape2D.new()
+	r.size = Vector2(w * TILE - 4, 10)
+	cs.shape = r
+	cs.position = Vector2(x * TILE + w * TILE * 0.5, y * TILE + 11)
+	area.add_child(cs)
+	add_child(area)
+	area.body_entered.connect(func(b): if b is Player: b.die())
+
+# ---------------- Level pieces ----------------
+func _make_platform(pos: Vector2, bottom_y: float) -> AnimatableBody2D:
+	var p := AnimatableBody2D.new()
+	p.set_script(load("res://scripts/falling_platform.gd"))
+	p.sync_to_physics = false
+	p.position = pos
+	var s := Sprite2D.new()
+	s.texture = load("res://assets/platform.png")
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	p.add_child(s)
+	var cs := CollisionShape2D.new()
+	var r := RectangleShape2D.new()
+	r.size = Vector2(64, 12)
+	cs.shape = r
+	p.add_child(cs)
+	add_child(p)
+	p.call("setup", bottom_y)
+	return p
+
+func _make_checkpoint(pos: Vector2) -> Checkpoint:
+	var cp := Checkpoint.new()
+	cp.position = pos
+	var s := Sprite2D.new()
+	s.texture = load("res://assets/checkpoint.png")
+	s.position = Vector2(0, -16)
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	cp.add_child(s)
+	var cs := CollisionShape2D.new()
+	var r := RectangleShape2D.new()
+	r.size = Vector2(28, 36)
+	cs.shape = r
+	cs.position = Vector2(0, -16)
+	cp.add_child(cs)
+	var l := PointLight2D.new()
+	l.texture = load("res://assets/light.png")
+	l.color = Color(0.5, 0.9, 1.0)
+	l.energy = 0.7
+	l.texture_scale = 1.8
+	l.position = Vector2(0, -18)
+	cp.add_child(l)
+	add_child(cp)
+	cp.set_light(l)
+	cp.activated.connect(func(c): current_respawn = c.global_position)
+	return cp
+
+func _make_sticker(pos: Vector2) -> void:
+	var st := Sticker.new()
+	st.position = pos
+	var s := Sprite2D.new()
+	s.texture = load("res://assets/sticker.png")
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	st.add_child(s)
+	var cs := CollisionShape2D.new()
+	var c := CircleShape2D.new()
+	c.radius = 12.0
+	cs.shape = c
+	st.add_child(cs)
+	var l := PointLight2D.new()
+	l.texture = load("res://assets/light.png")
+	l.color = Color(1.0, 0.85, 0.4)
+	l.energy = 0.8
+	l.texture_scale = 1.2
+	st.add_child(l)
+	add_child(st)
+	st.collected.connect(func():
+		stickers_found += 1
+		_sticker_label.text = "ملصقات: %d/3" % stickers_found)
+
+func _make_arrow(pos: Vector2) -> Arrow:
+	var a := Arrow.new()
+	a.position = pos
+	var s := Sprite2D.new()
+	s.name = "Sprite2D"
+	s.texture = load("res://assets/arrow.png")
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	a.add_child(s)
+	var area := Area2D.new()
+	area.name = "KillArea"
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var cs := CollisionShape2D.new()
+	var r := RectangleShape2D.new()
+	r.size = Vector2(14, 5)
+	cs.shape = r
+	area.add_child(cs)
+	a.add_child(area)
+	add_child(a)
+	area.body_entered.connect(func(b): if b is Player and a.active: b.die())
+	return a
+
+func _make_trap(pos: Vector2, interval: float, speed: float) -> void:
+	var trap := ArrowTrap.new()
+	trap.position = pos
+	var s := Sprite2D.new()
+	s.texture = load("res://assets/trap.png")
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	trap.add_child(s)
+	add_child(trap)
+	var arrows: Array = []
+	for i in 5:
+		arrows.append(_make_arrow(pos))
+	trap.setup(interval, speed, arrows)
+
+func _make_patrol(min_tx: int, max_tx: int, floor_y: float) -> void:
+	var p := AnimatableBody2D.new()
+	p.set_script(load("res://scripts/patrol_statue.gd"))
+	p.sync_to_physics = false
+	p.position = Vector2(min_tx * TILE, floor_y - 16)
+	var s := Sprite2D.new()
+	s.texture = load("res://assets/patrol.png")
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	p.add_child(s)
+	var cs := CollisionShape2D.new()
+	var r := RectangleShape2D.new()
+	r.size = Vector2(20, 30)
+	cs.shape = r
+	p.add_child(cs)
+	var area := Area2D.new()
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var acs := CollisionShape2D.new()
+	var ar := RectangleShape2D.new()
+	ar.size = Vector2(22, 32)
+	acs.shape = ar
+	area.add_child(acs)
+	p.add_child(area)
+	add_child(p)
+	p.call("setup", min_tx * TILE, max_tx * TILE)
+	area.body_entered.connect(func(b): if b is Player: b.die())
+
+func _sign(pos: Vector2, text: String) -> void:
+	var l := Label.new()
+	l.text = text
+	l.position = pos
+	l.add_theme_font_size_override("font_size", 11)
+	l.add_theme_color_override("font_color", Color(0.85, 0.95, 0.95))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	add_child(l)
+
+# ---------------- Level layout ----------------
+func _build_level() -> void:
+	# --- Room 1: rewind tutorial ---
+	_fill(0, 20, 19, 3)          # entry floor
+	_fill(15, 18, 2, 5)          # step up
+	_fill(19, 22, 7, 1)          # pit bottom
+	_spikes(19, 21, 7)
+	_make_platform(Vector2(22 * TILE, 262), 310.0)
+	_fill(26, 14, 19, 9)         # exit ledge block
+	_make_checkpoint(Vector2(3 * TILE, 320))
+	_make_sticker(Vector2(376, 176))
+	_sign(Vector2(24, 270), "قف على المنصة…\nثم امسك الترجيع [Q]")
+	_add_torch(Vector2(120, 300)); _add_torch(Vector2(480, 204)); _add_torch(Vector2(640, 204))
+	# --- Room 2: pause room ---
+	_fill(45, 20, 40, 3)
+	_fill(82, 18, 2, 5)
+	_make_checkpoint(Vector2(46 * TILE, 320))
+	_make_patrol(53, 62, 320.0)
+	_make_trap(Vector2(70 * TILE, 302), 1.7, -190.0)
+	_make_trap(Vector2(78 * TILE, 286), 2.3, -170.0)
+	_sign(Vector2(46 * TILE, 270), "الإيقاف [E] يجمّد السهام والتماثيل")
+	_add_torch(Vector2(800, 300)); _add_torch(Vector2(1050, 300)); _add_torch(Vector2(1280, 268))
+	# --- Room 3: combined ---
+	_fill(85, 16, 8, 7)          # entry ledge top y16
+	_fill(94, 14, 2, 9)          # step
+	_fill(96, 22, 10, 1)         # pit bottom
+	_spikes(96, 21, 10)
+	_make_platform(Vector2(100 * TILE, 214), 302.0)
+	_fill(103, 19, 2, 4)         # safe block for sticker 2
+	_make_sticker(Vector2(104 * TILE + 8, 292))
+	_fill(106, 11, 19, 12)       # exit ledge top y11
+	_make_checkpoint(Vector2(86 * TILE, 256))
+	_make_trap(Vector2(110 * TILE, 196), 1.9, -185.0)
+	_sign(Vector2(85 * TILE, 210), "أوقف السهام… ثم رجّع المنصة")
+	_add_torch(Vector2(1420, 236)); _add_torch(Vector2(1620, 236)); _add_torch(Vector2(1850, 156))
+	# --- Boss arena ---
+	_fill(125, 20, 35, 3)
+	_fill(144, 17, 2, 6)         # step up to the statue's arm
+	_fill(0, 0, 1, 23)           # left wall
+	_fill(159, 0, 1, 23)         # right wall
+	_make_checkpoint(Vector2(126 * TILE, 320))
+	_sign(Vector2(126 * TILE, 270), "أوقف الذراع في منتصف الضربة\nوتسلّقها إلى النواة")
+	_add_torch(Vector2(2050, 300)); _add_torch(Vector2(2250, 300)); _add_torch(Vector2(2500, 300))
+	_make_sticker(Vector2(2504, 150))
+	_build_boss()
+
+func _build_boss() -> void:
+	boss = Boss.new()
+	boss.position = Vector2(2400, 192)
+	# Statue body (solid)
+	var body := StaticBody2D.new()
+	var bs := Sprite2D.new()
+	bs.texture = load("res://assets/statue.png")
+	bs.position = Vector2(48, 64)
+	bs.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	body.add_child(bs)
+	var bcs := CollisionShape2D.new()
+	var br := RectangleShape2D.new()
+	br.size = Vector2(72, 124)
+	bcs.shape = br
+	bcs.position = Vector2(48, 64)
+	body.add_child(bcs)
+	boss.add_child(body)
+	# Arm (solid, rewindable) — pivot at shoulder, extends left
+	var arm := AnimatableBody2D.new()
+	arm.set_script(load("res://scripts/boss_arm.gd"))
+	arm.name = "Arm"
+	arm.sync_to_physics = false
+	arm.position = Vector2(30, 40)
+	arm.rotation = Boss.RAISED_ROT
+	var aspr := Sprite2D.new()
+	aspr.texture = load("res://assets/arm.png")
+	aspr.flip_h = true
+	aspr.position = Vector2(-48, 0)
+	aspr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	arm.add_child(aspr)
+	var acs := CollisionShape2D.new()
+	var ar := RectangleShape2D.new()
+	ar.size = Vector2(96, 14)
+	acs.shape = ar
+	acs.position = Vector2(-48, 0)
+	arm.add_child(acs)
+	# Fist kill area
+	var fist := Area2D.new()
+	fist.collision_layer = 0
+	fist.collision_mask = 2
+	var fcs := CollisionShape2D.new()
+	var fr := RectangleShape2D.new()
+	fr.size = Vector2(22, 22)
+	fcs.shape = fr
+	fcs.position = Vector2(-88, 0)
+	fist.add_child(fcs)
+	arm.add_child(fist)
+	fist.body_entered.connect(func(b):
+		if b is Player and boss.phase == Boss.Phase.SLAM and not TimeSys.time_paused:
+			b.die())
+	boss.add_child(arm)
+	# Core
+	var core_area := Area2D.new()
+	core_area.name = "CoreArea"
+	core_area.collision_layer = 0
+	core_area.collision_mask = 2
+	core_area.position = Vector2(48, 8)
+	var cspr := Sprite2D.new()
+	cspr.name = "CoreSprite"
+	cspr.texture = load("res://assets/core.png")
+	cspr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	core_area.add_child(cspr)
+	var ccs := CollisionShape2D.new()
+	var cc := CircleShape2D.new()
+	cc.radius = 16.0
+	ccs.shape = cc
+	core_area.add_child(ccs)
+	var cl := PointLight2D.new()
+	cl.texture = load("res://assets/light.png")
+	cl.color = Color(1.0, 0.8, 0.35)
+	cl.energy = 1.2
+	cl.texture_scale = 1.6
+	core_area.add_child(cl)
+	boss.add_child(core_area)
+	add_child(boss)
+	boss.defeated.connect(_on_boss_defeated)
+
+# ---------------- Player / HUD / CRT ----------------
+func _build_player() -> void:
+	player = Player.new()
+	player.collision_layer = 2
+	player.collision_mask = 1
+	player.position = current_respawn
+	add_child(player)
+	player.died.connect(_on_player_died)
+
+func _on_player_died() -> void:
+	if won:
+		return
+	_death_sound.play()
+	TimeSys.spike_glitch()
+	TimeSys.set_pause(false)
+	TimeSys.battery = 1.0
+	TimeSys.clear_buffers()
+	player.respawn_at(current_respawn)
+
+func _on_boss_defeated() -> void:
+	won = true
+	player.invulnerable = true
+	_win_sound.play()
+	_win_text.text = "استعدت الحلقة الضائعة! 📼\nالملصقات: %d/3   •   الوقت: %s" % [stickers_found, _fmt_time(elapsed)]
+	_win_panel.visible = true
+
+func _fmt_time(s: float) -> String:
+	var m := int(s) / 60
+	var sec := int(s) % 60
+	return "%d:%02d" % [m, sec]
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	# Battery
+	var bl := Label.new()
+	bl.text = "بطارية الريموت"
+	bl.position = Vector2(10, 4)
+	bl.add_theme_font_size_override("font_size", 11)
+	layer.add_child(bl)
+	_battery_bar = ProgressBar.new()
+	_battery_bar.min_value = 0.0
+	_battery_bar.max_value = 1.0
+	_battery_bar.value = 1.0
+	_battery_bar.custom_minimum_size = Vector2(130, 12)
+	_battery_bar.position = Vector2(10, 22)
+	_battery_bar.show_percentage = false
+	layer.add_child(_battery_bar)
+	_sticker_label = Label.new()
+	_sticker_label.text = "ملصقات: 0/3"
+	_sticker_label.position = Vector2(10, 38)
+	_sticker_label.add_theme_font_size_override("font_size", 12)
+	layer.add_child(_sticker_label)
+	_timer_label = Label.new()
+	_timer_label.position = Vector2(580, 6)
+	_timer_label.add_theme_font_size_override("font_size", 12)
+	layer.add_child(_timer_label)
+	_boss_label = Label.new()
+	_boss_label.position = Vector2(250, 6)
+	_boss_label.add_theme_font_size_override("font_size", 13)
+	_boss_label.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
+	layer.add_child(_boss_label)
+	_hint_label = Label.new()
+	_hint_label.position = Vector2(120, 336)
+	_hint_label.custom_minimum_size = Vector2(400, 20)
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.add_theme_font_size_override("font_size", 12)
+	_hint_label.add_theme_color_override("font_color", Color(0.8, 0.95, 0.95, 0.9))
+	layer.add_child(_hint_label)
+	# Win panel
+	_win_panel = PanelContainer.new()
+	_win_panel.position = Vector2(170, 120)
+	_win_panel.custom_minimum_size = Vector2(300, 110)
+	_win_panel.visible = false
+	var vb := VBoxContainer.new()
+	_win_text = Label.new()
+	_win_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_win_text.add_theme_font_size_override("font_size", 15)
+	vb.add_child(_win_text)
+	var btn := Button.new()
+	btn.text = "العب مرة أخرى"
+	btn.pressed.connect(func(): get_tree().reload_current_scene())
+	vb.add_child(btn)
+	_win_panel.add_child(vb)
+	layer.add_child(_win_panel)
+	# Touch controls
+	_touch_btn(layer, "res://assets/btn_left.png", Vector2(16, 292), "move_left")
+	_touch_btn(layer, "res://assets/btn_right.png", Vector2(84, 292), "move_right")
+	_touch_btn(layer, "res://assets/btn_jump.png", Vector2(576, 292), "jump")
+	_touch_btn(layer, "res://assets/btn_rewind.png", Vector2(500, 292), "rewind")
+	_touch_btn(layer, "res://assets/btn_pause.png", Vector2(500, 222), "time_pause")
+
+func _touch_btn(layer: CanvasLayer, tex: String, pos: Vector2, action: String) -> void:
+	var b := TouchScreenButton.new()
+	b.texture_normal = load(tex)
+	b.position = pos
+	b.action = action
+	b.modulate = Color(1, 1, 1, 0.55)
+	layer.add_child(b)
+
+func _build_crt() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_crt_mat = ShaderMaterial.new()
+	_crt_mat.shader = load("res://shaders/crt.gdshader")
+	rect.material = _crt_mat
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(rect)
+
+func _process(delta: float) -> void:
+	_t += delta
+	for i in _torch_lights.size():
+		_torch_lights[i].energy = 1.4 + sin(_t * 11.0 + float(i) * 1.7) * 0.12
+	_crt_mat.set_shader_parameter("glitch", TimeSys.glitch)
+	if not won:
+		elapsed += delta
+	_timer_label.text = _fmt_time(elapsed)
+	if player:
+		var x := player.global_position.x
+		if x < 700.0:
+			_hint_label.text = "امسك الترجيع [Q] لتركب المنصة للأعلى"
+		elif x < 1350.0:
+			_hint_label.text = "الإيقاف [E] يجمّد الزمن — البطارية تشحن على الأرض"
+		elif x < 2000.0:
+			_hint_label.text = "أوقف السهام أولاً… ثم رجّع المنصة"
+		else:
+			_hint_label.text = "جمّد الذراع في منتصف الضربة وتسلّقها!"
+		_boss_label.text = "حارس التمثال ❤ %d" % boss.hp if x > 2000.0 and not won else ""
+		if player.global_position.y > 400.0:
+			player.die()

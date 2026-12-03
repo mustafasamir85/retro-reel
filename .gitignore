@@ -1,0 +1,6 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+# Generated assets are reproducible via tools/make_assets.py + tools/make_audio.py
+# (PNG/WAV binaries are included in the release zip; regenerate locally if missing)
+tests/shot_*.png
