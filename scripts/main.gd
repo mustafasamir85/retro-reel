@@ -46,7 +46,7 @@ func _make_sound(path: String) -> AudioStreamPlayer:
 # ---------------- Background & lighting ----------------
 func _build_background() -> void:
 	var mod := CanvasModulate.new()
-	mod.color = Color(0.58, 0.66, 0.70)
+	mod.color = Color(0.74, 0.80, 0.82)
 	add_child(mod)
 	var pb := ParallaxBackground.new()
 	add_child(pb)
@@ -57,6 +57,7 @@ func _build_background() -> void:
 	far_sprite.texture = load("res://assets/bg_far.png")
 	far_sprite.centered = false
 	far_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	far_sprite.modulate = Color(0.58, 0.65, 0.70)  # dimmed: hero layer reads brighter
 	far.add_child(far_sprite)
 	pb.add_child(far)
 	var mid := ParallaxLayer.new()
@@ -66,8 +67,21 @@ func _build_background() -> void:
 	mid_sprite.texture = load("res://assets/bg_mid.png")
 	mid_sprite.centered = false
 	mid_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mid_sprite.modulate = Color(0.70, 0.76, 0.79)
 	mid.add_child(mid_sprite)
 	pb.add_child(mid)
+	# Near foreground silhouettes (fast parallax, drawn over the action edges)
+	var near := Parallax2D.new()
+	near.scroll_scale = Vector2(1.25, 1.0)
+	near.repeat_size = Vector2(640, 0)
+	near.z_index = 15
+	var near_sprite := Sprite2D.new()
+	near_sprite.texture = load("res://assets/bg_near.png")
+	near_sprite.centered = false
+	near_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	near_sprite.modulate = Color(0.88, 0.91, 0.93)
+	near.add_child(near_sprite)
+	add_child(near)
 
 func _add_torch(pos: Vector2) -> void:
 	var s := Sprite2D.new()
@@ -78,17 +92,93 @@ func _add_torch(pos: Vector2) -> void:
 	var l := PointLight2D.new()
 	l.texture = load("res://assets/light.png")
 	l.color = Color(1.0, 0.72, 0.38)
-	l.energy = 1.4
-	l.texture_scale = 2.8
-	l.position = pos + Vector2(0, -6)
+	l.energy = 1.9
+	l.texture_scale = 1.6
+	l.shadow_enabled = true
+	l.shadow_filter = PointLight2D.SHADOW_FILTER_PCF5
+	l.position = pos + Vector2(0, -10)
 	add_child(l)
 	_torch_lights.append(l)
+	# Rising embers
+	var em := CPUParticles2D.new()
+	em.amount = 5
+	em.lifetime = 1.3
+	em.direction = Vector2(0, -1)
+	em.spread = 25.0
+	em.gravity = Vector2(0, -18)
+	em.initial_velocity_min = 10.0
+	em.initial_velocity_max = 24.0
+	em.scale_amount_min = 0.7
+	em.scale_amount_max = 1.3
+	em.texture = load("res://assets/dust.png")
+	em.color = Color(1.0, 0.72, 0.35, 0.9)
+	em.position = pos + Vector2(0, -12)
+	add_child(em)
+
+func _add_brazier(pos: Vector2) -> void:
+	var s := Sprite2D.new()
+	s.texture = load("res://assets/decor_brazier.png")
+	s.position = pos
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(s)
+	var l := PointLight2D.new()
+	l.texture = load("res://assets/light.png")
+	l.color = Color(1.0, 0.7, 0.36)
+	l.energy = 2.1
+	l.texture_scale = 1.8
+	l.shadow_enabled = true
+	l.shadow_filter = PointLight2D.SHADOW_FILTER_PCF5
+	l.position = pos + Vector2(0, -14)
+	add_child(l)
+	_torch_lights.append(l)
+
+func _decor(tex: String, pos: Vector2, flip := false, z := -1) -> void:
+	var s := Sprite2D.new()
+	s.texture = load(tex)
+	s.position = pos
+	s.flip_h = flip
+	s.z_index = z
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.modulate = Color(0.82, 0.86, 0.88)  # decor sits behind the hero's brightness
+	add_child(s)
+
+func _add_ray(pos: Vector2, rot: float) -> void:
+	var s := Sprite2D.new()
+	s.texture = load("res://assets/ray.png")
+	s.position = pos
+	s.rotation = rot
+	s.scale = Vector2(1.1, 1.5)
+	s.z_index = -1
+	s.modulate = Color(1.0, 0.9, 0.7, 0.09)
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	s.material = mat
+	add_child(s)
+
+func _add_dust(pos: Vector2) -> void:
+	var d := CPUParticles2D.new()
+	d.amount = 24
+	d.lifetime = 8.0
+	d.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	d.emission_rect_extents = Vector2(300, 110)
+	d.direction = Vector2(1, 0.15)
+	d.spread = 30.0
+	d.gravity = Vector2(0, 3)
+	d.initial_velocity_min = 4.0
+	d.initial_velocity_max = 10.0
+	d.scale_amount_min = 1.0
+	d.scale_amount_max = 2.0
+	d.texture = load("res://assets/dust.png")
+	d.color = Color(0.9, 0.95, 0.9, 0.32)
+	d.position = pos
+	add_child(d)
 
 # ---------------- Tiles ----------------
 func _build_tiles() -> void:
 	var tileset := TileSet.new()
 	tileset.tile_size = Vector2i(TILE, TILE)
 	tileset.add_physics_layer()
+	tileset.add_occlusion_layer()
 	var src := TileSetAtlasSource.new()
 	src.texture = load("res://assets/tiles.png")
 	src.texture_region_size = Vector2i(TILE, TILE)
@@ -99,9 +189,15 @@ func _build_tiles() -> void:
 		src.get_tile_data(Vector2i(i, 0), 0).add_collision_polygon(0)
 		src.get_tile_data(Vector2i(i, 0), 0).set_collision_polygon_points(0, 0,
 			PackedVector2Array([Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)]))
+		# Tiles occlude torch light (real shadows)
+		var occ := OccluderPolygon2D.new()
+		occ.polygon = PackedVector2Array([Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)])
+		src.get_tile_data(Vector2i(i, 0), 0).add_occluder_polygon(0)
+		src.get_tile_data(Vector2i(i, 0), 0).set_occluder_polygon(0, 0, occ)
 	_tilemap = TileMapLayer.new()
 	_tilemap.tile_set = tileset
 	_tilemap.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_tilemap.modulate = Color(0.92, 0.95, 0.97)
 	add_child(_tilemap)
 
 func _fill(x: int, y: int, w: int, h: int) -> void:
@@ -137,6 +233,7 @@ func _make_platform(pos: Vector2, bottom_y: float) -> AnimatableBody2D:
 	p.position = pos
 	var s := Sprite2D.new()
 	s.texture = load("res://assets/platform.png")
+	s.position = Vector2(0, 13)  # 64x39 art: slab top aligns with collision top
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	p.add_child(s)
 	var cs := CollisionShape2D.new()
@@ -153,7 +250,7 @@ func _make_checkpoint(pos: Vector2) -> Checkpoint:
 	cp.position = pos
 	var s := Sprite2D.new()
 	s.texture = load("res://assets/checkpoint.png")
-	s.position = Vector2(0, -16)
+	s.position = Vector2(0, -18)
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	cp.add_child(s)
 	var cs := CollisionShape2D.new()
@@ -166,7 +263,7 @@ func _make_checkpoint(pos: Vector2) -> Checkpoint:
 	l.texture = load("res://assets/light.png")
 	l.color = Color(0.5, 0.9, 1.0)
 	l.energy = 0.7
-	l.texture_scale = 1.8
+	l.texture_scale = 1.0
 	l.position = Vector2(0, -18)
 	cp.add_child(l)
 	add_child(cp)
@@ -190,7 +287,7 @@ func _make_sticker(pos: Vector2) -> void:
 	l.texture = load("res://assets/light.png")
 	l.color = Color(1.0, 0.85, 0.4)
 	l.energy = 0.8
-	l.texture_scale = 1.2
+	l.texture_scale = 0.7
 	st.add_child(l)
 	add_child(st)
 	st.collected.connect(func():
@@ -259,15 +356,17 @@ func _make_patrol(min_tx: int, max_tx: int, floor_y: float) -> void:
 	p.call("setup", min_tx * TILE, max_tx * TILE)
 	area.body_entered.connect(func(b): if b is Player: b.die())
 
+func _outline(l: Label) -> void:
+	l.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.06, 0.9))
+	l.add_theme_constant_override("outline_size", 5)
+
 func _sign(pos: Vector2, text: String) -> void:
 	var l := Label.new()
 	l.text = text
 	l.position = pos
-	l.add_theme_font_size_override("font_size", 11)
-	l.add_theme_color_override("font_color", Color(0.85, 0.95, 0.95))
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	l.add_theme_constant_override("shadow_offset_x", 1)
-	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.add_theme_font_size_override("font_size", 9)
+	l.add_theme_color_override("font_color", Color(0.9, 0.97, 0.97))
+	_outline(l)
 	add_child(l)
 
 # ---------------- Level layout ----------------
@@ -315,10 +414,50 @@ func _build_level() -> void:
 	_add_torch(Vector2(2050, 300)); _add_torch(Vector2(2250, 300)); _add_torch(Vector2(2500, 300))
 	_make_sticker(Vector2(2504, 150))
 	_build_boss()
+	_build_decor()
+
+# Carved pillars, ruins, vines, god rays and floating dust (pure decoration)
+func _build_decor() -> void:
+	# Room 1
+	_decor("res://assets/decor_pillar.png", Vector2(90, 245))
+	_decor("res://assets/decor_pillar.png", Vector2(580, 149))
+	_decor("res://assets/decor_stump.png", Vector2(430, 188))
+	_decor("res://assets/decor_rubble.png", Vector2(180, 302))
+	_decor("res://assets/decor_vines.png", Vector2(330, 42), false, 6)
+	_decor("res://assets/decor_vines.png", Vector2(660, 32), true, 6)
+	# Room 2
+	_decor("res://assets/decor_pillar.png", Vector2(780, 245))
+	_decor("res://assets/decor_pillar.png", Vector2(1240, 245))
+	_decor("res://assets/decor_stump.png", Vector2(950, 284))
+	_decor("res://assets/decor_rubble.png", Vector2(1150, 302))
+	_decor("res://assets/decor_arch.png", Vector2(762, 294))
+	_decor("res://assets/decor_vines.png", Vector2(900, 40), false, 6)
+	# Room 3
+	_decor("res://assets/decor_pillar.png", Vector2(1400, 181))
+	_decor("res://assets/decor_pillar.png", Vector2(1900, 101))
+	_decor("res://assets/decor_stump.png", Vector2(1700, 140))
+	_decor("res://assets/decor_rubble.png", Vector2(1500, 238))
+	_decor("res://assets/decor_vines.png", Vector2(1600, 32), true, 6)
+	# Boss arena
+	_decor("res://assets/decor_arch.png", Vector2(2080, 294))
+	_decor("res://assets/decor_pillar.png", Vector2(2542, 245))
+	_decor("res://assets/crystal.png", Vector2(2262, 308))
+	_add_brazier(Vector2(2060, 300))
+	_add_brazier(Vector2(2330, 300))
+	# God rays + ambient dust
+	_add_ray(Vector2(350, 120), 0.35)
+	_add_ray(Vector2(1050, 120), 0.3)
+	_add_ray(Vector2(1650, 100), 0.35)
+	_add_ray(Vector2(2300, 110), 0.3)
+	_add_dust(Vector2(320, 240))
+	_add_dust(Vector2(1000, 240))
+	_add_dust(Vector2(1600, 200))
+	_add_dust(Vector2(2250, 240))
 
 func _build_boss() -> void:
 	boss = Boss.new()
-	boss.position = Vector2(2400, 192)
+	boss.scale = Vector2(1.12, 1.12)  # slightly larger statue to match the bigger hero
+	boss.position = Vector2(2400, 177)  # feet stay on the arena floor (y=320)
 	# Statue body (solid)
 	var body := StaticBody2D.new()
 	var bs := Sprite2D.new()
@@ -328,9 +467,9 @@ func _build_boss() -> void:
 	body.add_child(bs)
 	var bcs := CollisionShape2D.new()
 	var br := RectangleShape2D.new()
-	br.size = Vector2(72, 124)
+	br.size = Vector2(56, 124)  # narrower: lets the hero reach the chest core
 	bcs.shape = br
-	bcs.position = Vector2(48, 64)
+	bcs.position = Vector2(52, 64)
 	body.add_child(bcs)
 	boss.add_child(body)
 	# Arm (solid, rewindable) — pivot at shoulder, extends left
@@ -367,27 +506,28 @@ func _build_boss() -> void:
 		if b is Player and boss.phase == Boss.Phase.SLAM and not TimeSys.time_paused:
 			b.die())
 	boss.add_child(arm)
-	# Core
+	# Core: amber crystal seated in the statue's chest socket
 	var core_area := Area2D.new()
 	core_area.name = "CoreArea"
 	core_area.collision_layer = 0
 	core_area.collision_mask = 2
-	core_area.position = Vector2(48, 8)
+	core_area.position = Vector2(36, 64)
 	var cspr := Sprite2D.new()
 	cspr.name = "CoreSprite"
 	cspr.texture = load("res://assets/core.png")
+	cspr.position = Vector2(14, 0)  # crystal center lands on the socket (50, 64)
 	cspr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	core_area.add_child(cspr)
 	var ccs := CollisionShape2D.new()
 	var cc := CircleShape2D.new()
-	cc.radius = 16.0
+	cc.radius = 19.0
 	ccs.shape = cc
 	core_area.add_child(ccs)
 	var cl := PointLight2D.new()
 	cl.texture = load("res://assets/light.png")
 	cl.color = Color(1.0, 0.8, 0.35)
-	cl.energy = 1.2
-	cl.texture_scale = 1.6
+	cl.energy = 1.4
+	cl.texture_scale = 0.9
 	core_area.add_child(cl)
 	boss.add_child(core_area)
 	add_child(boss)
@@ -401,6 +541,8 @@ func _build_player() -> void:
 	player.position = current_respawn
 	add_child(player)
 	player.died.connect(_on_player_died)
+	boss.slam_landed.connect(func(): player.add_shake(1.0))
+	boss.core_hit.connect(func(): player.add_shake(0.35))
 
 func _on_player_died() -> void:
 	if won:
@@ -416,7 +558,7 @@ func _on_boss_defeated() -> void:
 	won = true
 	player.invulnerable = true
 	_win_sound.play()
-	_win_text.text = "استعدت الحلقة الضائعة! 📼\nالملصقات: %d/3   •   الوقت: %s" % [stickers_found, _fmt_time(elapsed)]
+	_win_text.text = "استعدت الحلقة الضائعة!\nالملصقات: %d/3   |   الوقت: %s" % [stickers_found, _fmt_time(elapsed)]
 	_win_panel.visible = true
 
 func _fmt_time(s: float) -> String:
@@ -431,7 +573,8 @@ func _build_hud() -> void:
 	var bl := Label.new()
 	bl.text = "بطارية الريموت"
 	bl.position = Vector2(10, 4)
-	bl.add_theme_font_size_override("font_size", 11)
+	bl.add_theme_font_size_override("font_size", 12)
+	_outline(bl)
 	layer.add_child(bl)
 	_battery_bar = ProgressBar.new()
 	_battery_bar.min_value = 0.0
@@ -444,23 +587,27 @@ func _build_hud() -> void:
 	_sticker_label = Label.new()
 	_sticker_label.text = "ملصقات: 0/3"
 	_sticker_label.position = Vector2(10, 38)
-	_sticker_label.add_theme_font_size_override("font_size", 12)
+	_sticker_label.add_theme_font_size_override("font_size", 13)
+	_outline(_sticker_label)
 	layer.add_child(_sticker_label)
 	_timer_label = Label.new()
 	_timer_label.position = Vector2(580, 6)
-	_timer_label.add_theme_font_size_override("font_size", 12)
+	_timer_label.add_theme_font_size_override("font_size", 13)
+	_outline(_timer_label)
 	layer.add_child(_timer_label)
 	_boss_label = Label.new()
 	_boss_label.position = Vector2(250, 6)
-	_boss_label.add_theme_font_size_override("font_size", 13)
+	_boss_label.add_theme_font_size_override("font_size", 14)
 	_boss_label.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
+	_outline(_boss_label)
 	layer.add_child(_boss_label)
 	_hint_label = Label.new()
 	_hint_label.position = Vector2(120, 336)
 	_hint_label.custom_minimum_size = Vector2(400, 20)
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_label.add_theme_font_size_override("font_size", 12)
-	_hint_label.add_theme_color_override("font_color", Color(0.8, 0.95, 0.95, 0.9))
+	_hint_label.add_theme_font_size_override("font_size", 13)
+	_hint_label.add_theme_color_override("font_color", Color(0.85, 0.97, 0.97))
+	_outline(_hint_label)
 	layer.add_child(_hint_label)
 	# Win panel
 	_win_panel = PanelContainer.new()
@@ -508,7 +655,7 @@ func _build_crt() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	for i in _torch_lights.size():
-		_torch_lights[i].energy = 1.4 + sin(_t * 11.0 + float(i) * 1.7) * 0.12
+		_torch_lights[i].energy = 1.95 + sin(_t * 11.0 + float(i) * 1.7) * 0.18
 	_crt_mat.set_shader_parameter("glitch", TimeSys.glitch)
 	if not won:
 		elapsed += delta
@@ -523,6 +670,6 @@ func _process(delta: float) -> void:
 			_hint_label.text = "أوقف السهام أولاً… ثم رجّع المنصة"
 		else:
 			_hint_label.text = "جمّد الذراع في منتصف الضربة وتسلّقها!"
-		_boss_label.text = "حارس التمثال ❤ %d" % boss.hp if x > 2000.0 and not won else ""
+		_boss_label.text = "حارس التمثال: %d" % boss.hp if x > 2000.0 and not won else ""
 		if player.global_position.y > 400.0:
 			player.die()

@@ -15,6 +15,11 @@ config/icon="res://icon.svg"
 
 TimeSys="*res://scripts/time_system.gd"
 
+[gui]
+
+theme/default_font="res://assets/fonts/arabic_font.tres"
+theme/default_font_size=13
+
 [display]
 
 window/size/viewport_width=640

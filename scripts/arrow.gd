@@ -43,6 +43,8 @@ func apply_extra_state(s: Variant) -> void:
 
 func _apply_active() -> void:
 	visible = active
+	if _sprite:
+		_sprite.flip_h = velocity_x < 0.0  # art points right; arrows fly left
 	if _kill_area:
 		_kill_area.monitoring = active
 

@@ -34,12 +34,18 @@ python3 -m http.server 8000
 2. افتح المحرر ← Import ← اختر ملف `project.godot` في هذا المجلد.
 3. اضغط F5 للتشغيل.
 
-الرسوم والأصوات مولّدة برمجياً ويمكن إعادة توليدها:
+الرسوم HD (بكسل آرت مفصّل) مولّدة من عينات مرجعية معتمدة، والأصوات مولّدة برمجياً. إعادة التوليد:
 
 ```bash
-python3 tools/make_assets.py
-python3 tools/make_audio.py
+python3 tools/make_hd_assets.py   # كل رسوم HD من assets_src/ (العينات المصدر)
+python3 tools/make_audio.py       # الأصوات
 ```
+
+ملاحظة: ملفات الصور المصدر في `assets_src/` (webp) والـ PNG/WAV الناتجة لا تُرفع على GitHub (النصوص فقط) — موجودة كاملة داخل `retro-reel-godot-prototype.zip`. من الريبو وحده: انسخ `assets_src/` من الـ zip ثم شغّل `make_hd_assets.py`.
+
+الخط العربي: Noto Kufi Arabic (SIL OFL 1.1 — انظر `assets/fonts/OFL.txt`) مضمّن في `assets/fonts/NotoKufiArabic.ttf` حتى تظهر النصوص العربية سليمة في نسخة الويب. ملف الخط نفسه ثنائي فلا يُرفع على GitHub؛ من الريبو وحده نزّله من Google Fonts وضعه في `assets/fonts/` (موجود جاهزاً داخل الـ zip).
+
+إضاءة وجوس: مشاعل بظلال حقيقية (TileMap occlusion)، ضوء ريموت البطل (سماوي أثناء الترجيع/الإيقاف)، أشعة إلهية، غبار عائم، آثار شبحية ودوّامة عند الترجيع، صقيع على الأجسام المجمّدة، اهتزاز شاشة عند ضربة الزعيم، غبار هبوط، وبريق ملصقات.
 
 ## الاختبارات
 

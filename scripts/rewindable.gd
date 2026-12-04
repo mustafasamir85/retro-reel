@@ -20,6 +20,11 @@ func _ready() -> void:
 	_initial_rotation = rotation
 	_record()
 
+const FROST_TINT := Color(0.72, 0.88, 1.12, 1.0)
+const REWIND_TINT := Color(0.85, 1.05, 1.15, 1.0)
+
+var _ghost_timer := 0.0
+
 func _physics_process(delta: float) -> void:
 	if TimeSys.rewinding:
 		_rewind_step()
@@ -28,6 +33,46 @@ func _physics_process(delta: float) -> void:
 	else:
 		update_behavior(delta)
 		_record()
+	# Visual state: frost tint while frozen, cyan tint + ghost trail while rewinding
+	var target := Color.WHITE
+	if TimeSys.time_paused:
+		target = FROST_TINT
+	elif TimeSys.rewinding:
+		target = REWIND_TINT
+	modulate = modulate.lerp(target, delta * 10.0)
+	if TimeSys.rewinding:
+		_ghost_timer -= delta
+		if _ghost_timer <= 0.0:
+			_ghost_timer = 0.07
+			_spawn_ghost()
+
+func _spawn_ghost() -> void:
+	var src := _first_sprite(self)
+	if src == null or src.texture == null or get_parent() == null:
+		return
+	var ghost := Sprite2D.new()
+	ghost.texture = src.texture
+	ghost.flip_h = src.flip_h
+	ghost.flip_v = src.flip_v
+	ghost.region_enabled = src.region_enabled
+	ghost.region_rect = src.region_rect
+	ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ghost.modulate = Color(0.45, 0.9, 1.0, 0.4)
+	ghost.z_index = -1
+	get_parent().add_child(ghost)
+	ghost.global_transform = src.global_transform
+	var tw := ghost.create_tween()
+	tw.tween_property(ghost, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(ghost.queue_free)
+
+func _first_sprite(n: Node) -> Sprite2D:
+	for c in n.get_children():
+		if c is Sprite2D:
+			return c
+		var deep := _first_sprite(c)
+		if deep != null:
+			return deep
+	return null
 
 ## Override: normal per-frame behavior (movement, timers...).
 func update_behavior(_delta: float) -> void:

@@ -50,7 +50,7 @@ func _physics_process(delta: float) -> void:
 		battery = minf(MAX_BATTERY, battery + RECHARGE_PER_SEC * delta)
 	battery_changed.emit(battery)
 	# --- Glitch amount for the CRT shader ---
-	var target := 1.0 if rewinding else 0.0
+	var target := 0.55 if rewinding else 0.0  # softened so the art stays readable; spikes still hit 1.0
 	glitch = move_toward(glitch, target, delta * 6.0)
 
 func set_pause(on: bool) -> void:
