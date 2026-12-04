@@ -237,6 +237,41 @@ for i, b in enumerate(tboxes[:4]):
     else:           # plain / dark: middle band (2 brick rows)
         t = t.crop((0, int(t.height * 0.30), t.width, int(t.height * 0.72)))
     tiles_out.alpha_composite(pixelate(t, (16, 16)), (i * 16, 0))
+
+# Tiles must be fully opaque and edge-matched: chroma-key erosion left
+# transparent pixels at cell borders (visible seams between tiles).
+# Fill transparency from the nearest opaque pixel, then average the
+# left/right edge columns (and top/bottom for the self-stacking tile)
+# so neighbouring cells meet without a seam line.
+def _seal_tile(cell, wrap_v=False):
+    px = cell.load()
+    # multi-source fill: repeat dilation until no transparent pixel remains
+    for _ in range(16):
+        holes = [(x, y) for x in range(16) for y in range(16) if px[x, y][3] < 255]
+        if not holes:
+            break
+        for x, y in holes:
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < 16 and 0 <= ny < 16 and px[nx, ny][3] == 255:
+                    px[x, y] = px[nx, ny]
+                    break
+    for y in range(16):
+        a, b = px[0, y], px[15, y]
+        c = tuple((a[i] + b[i]) // 2 for i in range(3)) + (255,)
+        px[0, y] = c
+        px[15, y] = c
+    if wrap_v:
+        for x in range(16):
+            a, b = px[x, 0], px[x, 15]
+            c = tuple((a[i] + b[i]) // 2 for i in range(3)) + (255,)
+            px[x, 0] = c
+            px[x, 15] = c
+    return cell
+
+for i in range(4):
+    cell = _seal_tile(tiles_out.crop((i * 16, 0, i * 16 + 16, 16)), wrap_v=(i == 2))
+    tiles_out.paste(cell, (i * 16, 0))
 # brighten top edge of surface tile so floors read clearly
 d = ImageDraw.Draw(tiles_out)
 d.line([(0, 0), (15, 0)], fill=(190, 220, 170, 255))
@@ -336,5 +371,13 @@ for y in range(256):
         la[y, x] = max(0.0, 1 - d) ** 1.7
 lt.putalpha(Image.fromarray((la * 255).astype(np.uint8)))
 save(lt, "light.png")
+
+# Touch-button ring frame: light UI ring so buttons read as interface,
+# not scene objects (56x56, ring radius 25 around the 48px button art).
+ring = Image.new("RGBA", (56, 56), (0, 0, 0, 0))
+rd = ImageDraw.Draw(ring)
+rd.ellipse([2, 2, 53, 53], outline=(150, 220, 240, 90), width=5)
+rd.ellipse([4, 4, 51, 51], outline=(205, 242, 255, 255), width=2)
+save(ring, "btn_ring.png")
 
 print("ALL HD ASSETS DONE")

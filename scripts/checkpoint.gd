@@ -34,9 +34,15 @@ func _ready() -> void:
 	add_child(_burst)
 
 func _process(delta: float) -> void:
-	if _light and is_active:
+	if not _light:
+		return
+	if is_active:
 		_pulse = maxf(0.0, _pulse - delta * 2.0)
 		_light.energy = 1.3 + _pulse * 1.4
+	else:
+		# Idle glow pulse: the tape station reads as interactable
+		_pulse += delta
+		_light.energy = 0.75 + sin(_pulse * 2.6) * 0.25
 
 func _on_body(body: Node2D) -> void:
 	if body is Player and not is_active:

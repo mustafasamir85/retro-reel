@@ -208,6 +208,13 @@ func _physics_process(delta: float) -> void:
 	_update_shadow()
 	_update_camera(delta)
 
+## Zoom for a room: base framing, raised on wide screens so the visible
+## width (viewport / zoom) never exceeds the room width.
+func _room_zoom(room: int) -> float:
+	var room_w := float(ROOMS[room][1]) - float(ROOMS[room][0])
+	var view_w := get_viewport_rect().size.x
+	return maxf(float(ROOMS[room][2]), view_w / room_w)
+
 ## Room framing + look-ahead follow. Shake rides on top of the look offset.
 func _update_camera(delta: float, snap := false) -> void:
 	var x := global_position.x
@@ -219,9 +226,12 @@ func _update_camera(delta: float, snap := false) -> void:
 		_room = room
 		cam.limit_left = int(ROOMS[room][0])
 		cam.limit_right = int(ROOMS[room][1])
-		_zoom_target = float(ROOMS[room][2])
 		if snap:
+			_zoom_target = _room_zoom(room)
 			cam.zoom = Vector2(_zoom_target, _zoom_target)
+	# Full-screen expand: on wider-than-16:9 screens zoom in just enough
+	# that the view never spills past the room's art edges.
+	_zoom_target = _room_zoom(_room)
 	# Look-ahead: toward facing + a little velocity lead; peek down on fast falls
 	var look := Vector2(
 		clampf(_facing * 40.0 + velocity.x * 0.05, -56.0, 56.0),

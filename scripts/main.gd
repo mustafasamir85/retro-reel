@@ -57,7 +57,7 @@ func _build_background() -> void:
 	far_sprite.texture = load("res://assets/bg_far.png")
 	far_sprite.centered = false
 	far_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	far_sprite.modulate = Color(0.58, 0.65, 0.70)  # dimmed: hero layer reads brighter
+	far_sprite.modulate = Color(0.40, 0.47, 0.51)  # calmed: background recedes behind hero/platforms
 	far.add_child(far_sprite)
 	pb.add_child(far)
 	var mid := ParallaxLayer.new()
@@ -67,7 +67,7 @@ func _build_background() -> void:
 	mid_sprite.texture = load("res://assets/bg_mid.png")
 	mid_sprite.centered = false
 	mid_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	mid_sprite.modulate = Color(0.70, 0.76, 0.79)
+	mid_sprite.modulate = Color(0.54, 0.60, 0.63)
 	mid.add_child(mid_sprite)
 	pb.add_child(mid)
 	# Near foreground silhouettes (fast parallax, drawn over the action edges)
@@ -79,7 +79,7 @@ func _build_background() -> void:
 	near_sprite.texture = load("res://assets/bg_near.png")
 	near_sprite.centered = false
 	near_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	near_sprite.modulate = Color(0.88, 0.91, 0.93)
+	near_sprite.modulate = Color(0.76, 0.80, 0.82)
 	near.add_child(near_sprite)
 	add_child(near)
 
@@ -139,7 +139,7 @@ func _decor(tex: String, pos: Vector2, flip := false, z := -1) -> void:
 	s.flip_h = flip
 	s.z_index = z
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	s.modulate = Color(0.82, 0.86, 0.88)  # decor sits behind the hero's brightness
+	s.modulate = Color(0.70, 0.74, 0.76)  # decor sits behind the hero's brightness
 	add_child(s)
 
 func _add_ray(pos: Vector2, rot: float) -> void:
@@ -149,7 +149,7 @@ func _add_ray(pos: Vector2, rot: float) -> void:
 	s.rotation = rot
 	s.scale = Vector2(1.1, 1.5)
 	s.z_index = -1
-	s.modulate = Color(1.0, 0.9, 0.7, 0.09)
+	s.modulate = Color(1.0, 0.9, 0.7, 0.06)
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	s.material = mat
@@ -197,7 +197,7 @@ func _build_tiles() -> void:
 	_tilemap = TileMapLayer.new()
 	_tilemap.tile_set = tileset
 	_tilemap.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_tilemap.modulate = Color(0.92, 0.95, 0.97)
+	_tilemap.modulate = Color(1.0, 1.0, 1.0)  # platforms keep full punch vs calmed background
 	add_child(_tilemap)
 
 func _fill(x: int, y: int, w: int, h: int) -> void:
@@ -292,7 +292,8 @@ func _make_sticker(pos: Vector2) -> void:
 	add_child(st)
 	st.collected.connect(func():
 		stickers_found += 1
-		_sticker_label.text = "ملصقات: %d/3" % stickers_found)
+		_sticker_label.text = "ملصقات: %d/3" % stickers_found
+		_pulse_sticker_icon())
 
 func _make_arrow(pos: Vector2) -> Arrow:
 	var a := Arrow.new()
@@ -356,17 +357,22 @@ func _make_patrol(min_tx: int, max_tx: int, floor_y: float) -> void:
 	p.call("setup", min_tx * TILE, max_tx * TILE)
 	area.body_entered.connect(func(b): if b is Player: b.die())
 
-func _outline(l: Label) -> void:
+func _outline(l: Label, size := 5) -> void:
 	l.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.06, 0.9))
-	l.add_theme_constant_override("outline_size", 5)
+	l.add_theme_constant_override("outline_size", size)
 
+## World sign: fixed spot above the hero's lane (never over the play path).
+## Font 9 line height is 27px (Kufi metrics: 3x size), so two lines = 54px;
+## line_spacing -6 tightens to 21px/line. Callers place signs so the text
+## bottom stays above the hero sprite top (~floor_y - 63).
 func _sign(pos: Vector2, text: String) -> void:
 	var l := Label.new()
 	l.text = text
 	l.position = pos
 	l.add_theme_font_size_override("font_size", 9)
+	l.add_theme_constant_override("line_spacing", -6)
 	l.add_theme_color_override("font_color", Color(0.9, 0.97, 0.97))
-	_outline(l)
+	_outline(l, 3)
 	add_child(l)
 
 # ---------------- Level layout ----------------
@@ -380,7 +386,7 @@ func _build_level() -> void:
 	_fill(26, 14, 19, 9)         # exit ledge block
 	_make_checkpoint(Vector2(3 * TILE, 320))
 	_make_sticker(Vector2(376, 176))
-	_sign(Vector2(24, 270), "قف على المنصة…\nثم امسك الترجيع [Q]")
+	_sign(Vector2(24, 206), "قف على المنصة…\nثم امسك الترجيع [Q]")
 	_add_torch(Vector2(120, 300)); _add_torch(Vector2(480, 204)); _add_torch(Vector2(640, 204))
 	# --- Room 2: pause room ---
 	_fill(45, 20, 40, 3)
@@ -389,7 +395,7 @@ func _build_level() -> void:
 	_make_patrol(53, 62, 320.0)
 	_make_trap(Vector2(70 * TILE, 302), 1.7, -190.0)
 	_make_trap(Vector2(78 * TILE, 286), 2.3, -170.0)
-	_sign(Vector2(46 * TILE, 270), "الإيقاف [E] يجمّد السهام والتماثيل")
+	_sign(Vector2(50 * TILE, 224), "الإيقاف [E] يجمّد السهام والتماثيل")
 	_add_torch(Vector2(800, 300)); _add_torch(Vector2(1050, 300)); _add_torch(Vector2(1280, 268))
 	# --- Room 3: combined ---
 	_fill(85, 16, 8, 7)          # entry ledge top y16
@@ -402,7 +408,7 @@ func _build_level() -> void:
 	_fill(106, 11, 19, 12)       # exit ledge top y11
 	_make_checkpoint(Vector2(86 * TILE, 256))
 	_make_trap(Vector2(110 * TILE, 196), 1.9, -185.0)
-	_sign(Vector2(85 * TILE, 210), "أوقف السهام… ثم رجّع المنصة")
+	_sign(Vector2(85 * TILE + 16, 166), "أوقف السهام… ثم رجّع المنصة")
 	_add_torch(Vector2(1420, 236)); _add_torch(Vector2(1620, 236)); _add_torch(Vector2(1850, 156))
 	# --- Boss arena ---
 	_fill(125, 20, 35, 3)
@@ -410,7 +416,7 @@ func _build_level() -> void:
 	_fill(0, 0, 1, 23)           # left wall
 	_fill(159, 0, 1, 23)         # right wall
 	_make_checkpoint(Vector2(126 * TILE, 320))
-	_sign(Vector2(126 * TILE, 270), "أوقف الذراع في منتصف الضربة\nوتسلّقها إلى النواة")
+	_sign(Vector2(132 * TILE, 206), "أوقف الذراع في منتصف الضربة\nوتسلّقها إلى النواة")
 	_add_torch(Vector2(2050, 300)); _add_torch(Vector2(2250, 300)); _add_torch(Vector2(2500, 300))
 	_make_sticker(Vector2(2504, 150))
 	_build_boss()
@@ -566,14 +572,30 @@ func _fmt_time(s: float) -> String:
 	var sec := int(s) % 60
 	return "%d:%02d" % [m, sec]
 
+var _sticker_icon: TextureRect
+var _touch_btns: Dictionary = {}
+
+func _panel_style() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.06, 0.08, 0.74)
+	sb.border_color = Color(0.55, 0.85, 0.90, 0.40)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(7)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	return sb
+
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	# Battery
+	# Battery (top-left, fixed)
 	var bl := Label.new()
 	bl.text = "بطارية الريموت"
-	bl.position = Vector2(10, 4)
+	bl.position = Vector2(10, 2)
 	bl.add_theme_font_size_override("font_size", 12)
+	bl.add_theme_constant_override("line_spacing", -12)
 	_outline(bl)
 	layer.add_child(bl)
 	_battery_bar = ProgressBar.new()
@@ -581,43 +603,95 @@ func _build_hud() -> void:
 	_battery_bar.max_value = 1.0
 	_battery_bar.value = 1.0
 	_battery_bar.custom_minimum_size = Vector2(130, 12)
-	_battery_bar.position = Vector2(10, 22)
+	_battery_bar.position = Vector2(10, 28)
 	_battery_bar.show_percentage = false
 	layer.add_child(_battery_bar)
+	# Sticker counter with icon (top-left, fixed); icon pulses on collect
+	_sticker_icon = TextureRect.new()
+	_sticker_icon.texture = load("res://assets/sticker.png")
+	_sticker_icon.custom_minimum_size = Vector2(18, 18)
+	_sticker_icon.size = Vector2(18, 18)
+	_sticker_icon.position = Vector2(10, 46)
+	_sticker_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sticker_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_sticker_icon.pivot_offset = Vector2(9, 9)
+	_sticker_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	layer.add_child(_sticker_icon)
 	_sticker_label = Label.new()
 	_sticker_label.text = "ملصقات: 0/3"
-	_sticker_label.position = Vector2(10, 38)
+	_sticker_label.position = Vector2(32, 44)
 	_sticker_label.add_theme_font_size_override("font_size", 13)
+	_sticker_label.add_theme_constant_override("line_spacing", -13)
 	_outline(_sticker_label)
 	layer.add_child(_sticker_label)
+	# Timer (top-right anchored: stays at the edge at any aspect)
 	_timer_label = Label.new()
-	_timer_label.position = Vector2(580, 6)
+	_timer_label.anchor_left = 1.0
+	_timer_label.anchor_right = 1.0
+	_timer_label.offset_left = -84
+	_timer_label.offset_right = -8
+	_timer_label.offset_top = 4
+	_timer_label.offset_bottom = 30
+	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_timer_label.add_theme_font_size_override("font_size", 13)
+	_timer_label.add_theme_constant_override("line_spacing", -13)
 	_outline(_timer_label)
 	layer.add_child(_timer_label)
+	# Boss HP (top-center anchored)
 	_boss_label = Label.new()
-	_boss_label.position = Vector2(250, 6)
+	_boss_label.anchor_left = 0.5
+	_boss_label.anchor_right = 0.5
+	_boss_label.offset_left = -110
+	_boss_label.offset_right = 110
+	_boss_label.offset_top = 2
+	_boss_label.offset_bottom = 30
+	_boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_label.add_theme_font_size_override("font_size", 14)
+	_boss_label.add_theme_constant_override("line_spacing", -14)
 	_boss_label.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
 	_outline(_boss_label)
 	layer.add_child(_boss_label)
+	# Bottom hint: semi-transparent dark panel, fixed bottom-center between
+	# the touch buttons (left group ends x=132, right starts W-140), so the
+	# text never blends into the floor. Font 12: longest hint = 274px,
+	# panel inner width = 330-24 = 306px. Panel height 40 fits the 36px
+	# Kufi line box (ascent 24 + descent 12) with padding.
+	var hint_panel := PanelContainer.new()
+	hint_panel.anchor_left = 0.5
+	hint_panel.anchor_right = 0.5
+	hint_panel.anchor_top = 1.0
+	hint_panel.anchor_bottom = 1.0
+	hint_panel.offset_left = -165
+	hint_panel.offset_right = 165
+	hint_panel.offset_top = -46
+	hint_panel.offset_bottom = -6
+	hint_panel.add_theme_stylebox_override("panel", _panel_style())
+	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(hint_panel)
 	_hint_label = Label.new()
-	_hint_label.position = Vector2(120, 336)
-	_hint_label.custom_minimum_size = Vector2(400, 20)
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_label.add_theme_font_size_override("font_size", 13)
-	_hint_label.add_theme_color_override("font_color", Color(0.85, 0.97, 0.97))
-	_outline(_hint_label)
-	layer.add_child(_hint_label)
-	# Win panel
+	_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hint_label.add_theme_font_size_override("font_size", 12)
+	_hint_label.add_theme_constant_override("line_spacing", -12)
+	_hint_label.add_theme_color_override("font_color", Color(0.88, 0.97, 0.97))
+	hint_panel.add_child(_hint_label)
+	# Win panel (screen-centered, fixed; transient end-of-game only)
 	_win_panel = PanelContainer.new()
-	_win_panel.position = Vector2(170, 120)
-	_win_panel.custom_minimum_size = Vector2(300, 110)
+	_win_panel.anchor_left = 0.5
+	_win_panel.anchor_right = 0.5
+	_win_panel.anchor_top = 0.5
+	_win_panel.anchor_bottom = 0.5
+	_win_panel.offset_left = -150
+	_win_panel.offset_right = 150
+	_win_panel.offset_top = -55
+	_win_panel.offset_bottom = 55
+	_win_panel.add_theme_stylebox_override("panel", _panel_style())
 	_win_panel.visible = false
 	var vb := VBoxContainer.new()
 	_win_text = Label.new()
 	_win_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_win_text.add_theme_font_size_override("font_size", 15)
+	_win_text.add_theme_constant_override("line_spacing", -10)
 	vb.add_child(_win_text)
 	var btn := Button.new()
 	btn.text = "العب مرة أخرى"
@@ -625,20 +699,53 @@ func _build_hud() -> void:
 	vb.add_child(btn)
 	_win_panel.add_child(vb)
 	layer.add_child(_win_panel)
-	# Touch controls
-	_touch_btn(layer, "res://assets/btn_left.png", Vector2(16, 292), "move_left")
-	_touch_btn(layer, "res://assets/btn_right.png", Vector2(84, 292), "move_right")
-	_touch_btn(layer, "res://assets/btn_jump.png", Vector2(576, 292), "jump")
-	_touch_btn(layer, "res://assets/btn_rewind.png", Vector2(500, 292), "rewind")
-	_touch_btn(layer, "res://assets/btn_pause.png", Vector2(500, 222), "time_pause")
+	# Touch controls (positions recomputed on resize: full-screen expand)
+	_touch_btn(layer, "res://assets/btn_left.png", "move_left")
+	_touch_btn(layer, "res://assets/btn_right.png", "move_right")
+	_touch_btn(layer, "res://assets/btn_jump.png", "jump")
+	_touch_btn(layer, "res://assets/btn_rewind.png", "rewind")
+	_touch_btn(layer, "res://assets/btn_pause.png", "time_pause")
+	_layout_touch()
+	get_tree().root.size_changed.connect(_layout_touch)
 
-func _touch_btn(layer: CanvasLayer, tex: String, pos: Vector2, action: String) -> void:
+func _touch_btn(layer: CanvasLayer, tex: String, action: String) -> void:
 	var b := TouchScreenButton.new()
 	b.texture_normal = load(tex)
-	b.position = pos
+	b.texture_pressed = load(tex)
 	b.action = action
-	b.modulate = Color(1, 1, 1, 0.55)
+	b.modulate = Color(1, 1, 1, 0.42)  # lighter so fast movement stays readable
+	# Light ring frame: reads as UI, not a scene object
+	var ring := Sprite2D.new()
+	ring.texture = load("res://assets/btn_ring.png")
+	ring.position = Vector2(24, 24)
+	ring.modulate = Color(1, 1, 1, 0.55)
+	ring.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.add_child(ring)
+	b.pressed.connect(func():
+		b.modulate = Color(1, 1, 1, 0.9)
+		ring.modulate = Color(1, 1, 1, 0.95))
+	b.released.connect(func():
+		b.modulate = Color(1, 1, 1, 0.42)
+		ring.modulate = Color(1, 1, 1, 0.55))
 	layer.add_child(b)
+	_touch_btns[action] = b
+
+## Corner-anchored touch layout for any viewport width (48px buttons,
+## 20px margins): left pair bottom-left, rewind/jump bottom-right,
+## pause above rewind. Same size/relative positions as the 16:9 layout.
+func _layout_touch() -> void:
+	var vp := get_viewport_rect().size
+	var by := vp.y - 68.0
+	_touch_btns["move_left"].position = Vector2(16, by)
+	_touch_btns["move_right"].position = Vector2(84, by)
+	_touch_btns["jump"].position = Vector2(vp.x - 64, by)
+	_touch_btns["rewind"].position = Vector2(vp.x - 140, by)
+	_touch_btns["time_pause"].position = Vector2(vp.x - 140, by - 70)
+
+func _pulse_sticker_icon() -> void:
+	var tw := create_tween()
+	tw.tween_property(_sticker_icon, "scale", Vector2(1.6, 1.6), 0.12)
+	tw.tween_property(_sticker_icon, "scale", Vector2.ONE, 0.25)
 
 func _build_crt() -> void:
 	var layer := CanvasLayer.new()

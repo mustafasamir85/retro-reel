@@ -14,6 +14,7 @@ func _ready() -> void:
 	await _shot_room1()
 	await _shot_room2()
 	await _shot_boss()
+	await _shot_wide()
 	print("SHOTS DONE")
 	get_tree().quit(0)
 
@@ -56,6 +57,23 @@ func _shot_room2() -> void:
 	await _save("room2")
 	TimeSys.set_pause(false)
 	await _frames(5)
+
+func _shot_wide() -> void:
+	# Full-screen expand proof: 21:9 window, no bars, layout anchored
+	DisplayServer.window_set_size(Vector2i(1680, 720))
+	await _frames(20)
+	await _shot_room1_stage()
+	await _save("wide")
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	await _frames(10)
+
+func _shot_room1_stage() -> void:
+	var plat := _platform()
+	main.player.respawn_at(Vector2(plat.global_position.x, plat.global_position.y - 20))
+	await _frames(70)
+	Input.action_press("rewind")
+	await _frames(34)
+	Input.action_release("rewind")
 
 func _shot_boss() -> void:
 	# Freeze the arm mid-slam and stand the hero on it

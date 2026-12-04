@@ -58,6 +58,12 @@ func _process(delta: float) -> void:
 	position.y = _base_y + sin(_t * 2.4) * 3.0
 	if _sprite:
 		_sprite.rotation = sin(_t * 1.8) * 0.12
+		# Gentle shine pulse: collectible pops against the calmed background
+		var s := 1.0 + sin(_t * 3.4) * 0.09
+		_sprite.scale = Vector2(s, s)
+	for c in get_children():
+		if c is PointLight2D:
+			c.energy = 0.8 + sin(_t * 3.4) * 0.3
 
 func _on_body(body: Node2D) -> void:
 	if body is Player and not _taken:
