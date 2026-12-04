@@ -112,8 +112,8 @@ body {
 		
 		<script>
 const RR_CHUNKS = {
-	'index.wasm': ['chunks/wasm.b64.00','chunks/wasm.b64.01','chunks/wasm.b64.02','chunks/wasm.b64.03','chunks/wasm.b64.04','chunks/wasm.b64.05'],
-	'index.pck': ['chunks/pck.b64.00','chunks/pck.b64.01','chunks/pck.b64.02'],
+	'index.wasm': ['chunks/wasm.gz.b64.00','chunks/wasm.gz.b64.01','chunks/wasm.gz.b64.02','chunks/wasm.gz.b64.03','chunks/wasm.gz.b64.04','chunks/wasm.gz.b64.05','chunks/wasm.gz.b64.06'],
+	'index.pck': ['chunks/pck.gz.b64.00','chunks/pck.gz.b64.01','chunks/pck.gz.b64.02','chunks/pck.gz.b64.03','chunks/pck.gz.b64.04','chunks/pck.gz.b64.05','chunks/pck.gz.b64.06','chunks/pck.gz.b64.07','chunks/pck.gz.b64.08','chunks/pck.gz.b64.09','chunks/pck.gz.b64.10'],
 };
 const RR_BYTES = {};
 async function rrLoad(name, onChunk) {
@@ -125,9 +125,10 @@ async function rrLoad(name, onChunk) {
 		onChunk();
 	}
 	const bin = atob(b64);
-	const bytes = new Uint8Array(bin.length);
-	for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-	RR_BYTES[name] = bytes;
+	const gz = new Uint8Array(bin.length);
+	for (let i = 0; i < bin.length; i++) gz[i] = bin.charCodeAt(i);
+	const stream = new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
+	RR_BYTES[name] = new Uint8Array(await new Response(stream).arrayBuffer());
 }
 const rrNativeFetch = window.fetch.bind(window);
 window.fetch = function (input, init) {
